@@ -4,12 +4,27 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#183c38" />
-    <title>Für dich · Ein Weihnachtsmärchen</title>
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Für dich · Ein Album</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./album.css" />
     <script type="module" src="./album.js"></script>
   </head>
   <body>
-    <main><noscript>Bitte aktiviere JavaScript, um durch das Album zu blättern.</noscript></main>
+    <main>
+      <article class="locked">
+        <div class="crest"></div>
+        <h1>Für dich</h1>
+        <div class="seal"></div>
+        <h2>Ein versiegeltes Album</h2>
+        <p>Öffne den vollständigen Link oder scanne den QR-Code deiner Einladung.</p>
+        <noscript>Bitte aktiviere dafür JavaScript.</noscript>
+      </article>
+    </main>
   </body>
 </html>

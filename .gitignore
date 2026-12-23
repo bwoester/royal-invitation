@@ -1,2 +1,23 @@
 dist/
 .venv/
+__pycache__/
+# Local input, sharing artifacts and accidental photo/screenshot imports.
+private/
+privat/
+input/
+output/
+story.json
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.heic
+*.pdf
+*.zip
+*.bin
+!/site/album.bin
+*.txt
+!/requirements*.txt
+.env*
+*.key
+*.pem

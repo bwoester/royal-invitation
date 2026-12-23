@@ -19,9 +19,9 @@ function button(text, classes, action) {
   return node
 }
 
-function picture({ file, alt, focus = [50, 50] }) {
+function picture({ src, alt, focus = [50, 50] }) {
   const img = element('img', 'illustration')
-  img.src = './art/' + file
+  img.src = src
   img.alt = alt
   img.style.objectPosition = focus.join('% ') + '%'
   img.style.transformOrigin = img.style.objectPosition
@@ -179,6 +179,7 @@ async function share() {
   } catch {
     const input = element('input', '')
     input.readOnly = true
+    input.autocomplete = 'off'
     input.value = url
     input.setAttribute('aria-label', 'Link zum Kopieren')
     status.replaceChildren('Link zum Kopieren', input)
@@ -204,7 +205,7 @@ const layouts = {
   letter(page, scene) {
     page.append(
       element('p', 'story', scene.text),
-      signature(scene.signature),
+      signature(scene.signature, scene.handwriting),
       nextButton(scene.next),
     )
   },
@@ -225,6 +226,11 @@ const layouts = {
       list,
       frame(element('div', 'empty', scene.caption)),
       element('p', 'story', scene.text),
+      element(
+        'p',
+        'notice',
+        'Jeder mit dem vollständigen Link kann dieses Album öffnen. Teile ihn nur mit vertrauten Personen.',
+      ),
       button('Album teilen', 'primary share', share),
       status,
       button(scene.next, 'link', advance),
@@ -258,14 +264,20 @@ function render(next) {
   window.scrollTo(0, 0)
 }
 
-try {
-  scenes = await loadStory()
+const fragment = location.hash
+window.addEventListener('hashchange', () => location.reload())
+
+async function startAlbum() {
+  scenes = await loadStory(fragment)
+  if (location.hash !== fragment || !scenes) return
+
   history.scrollRestoration = 'manual'
   const start = history.state && scenes[history.state.index] ? history.state : { index: 0 }
   history.replaceState(start, '')
   render(start)
   setupAudio()
   window.onpopstate = (event) => {
+    if (location.hash !== fragment) return
     playEffect('page')
     render(event.state ?? { index: 0 })
   }
@@ -275,7 +287,7 @@ try {
     if (event.key === 'ArrowRight')
       main.querySelector('.primary:not(.share),.reverse,.fold,.hotspot')?.click()
   }
-} catch (error) {
-  console.error(error)
-  main.textContent = 'Das Album konnte nicht geöffnet werden. Bitte lade die Seite erneut.'
 }
+
+// Keep the neutral cover on any error, without logging sensitive details.
+await startAlbum().catch(() => {})
