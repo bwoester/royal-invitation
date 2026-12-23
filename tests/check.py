@@ -1,16 +1,22 @@
 """Browser checks for the example album served from dist/."""
 import json
+import os
+import subprocess
+import wave
 from pathlib import Path
-from shutil import which
+from shutil import copy, copytree, which
+from tempfile import TemporaryDirectory
+
 from playwright.sync_api import sync_playwright, expect
 
-URL = "http://127.0.0.1:3000/royal-invitation/#beispiel"
+URL = f"http://127.0.0.1:{os.getenv('PORT', '3000')}/royal-invitation/#beispiel"
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "dist" / "screenshots"
 OUT.mkdir(exist_ok=True)
 
 
-def check(page, width, height):
+def check(page, width, height, reduced):
+    tag = f"{width}x{height}" + ("-still" if reduced else "")
     page.set_viewport_size(dict(width=width, height=height))
     page.goto(URL)
     page.wait_for_selector("h1")
@@ -22,13 +28,17 @@ def check(page, width, height):
 
     def capture(name):
         page.evaluate("Promise.all(Array.from(document.images, img => img.decode()))")
-        page.wait_for_timeout(600 if width == 412 else 50)
+        page.wait_for_timeout(50 if reduced else 600)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), name
-        page.screenshot(path=OUT / f"{width}-{name}.png", full_page=True)
+        page.screenshot(path=OUT / f"{tag}-{name}.png", full_page=True)
 
     def resize_and_tap(selector):
         page.set_viewport_size(dict(width=728, height=360))
         target = page.locator(selector)
+        # Measure the actual touch area after the map and page unfold.
+        target.evaluate("""el => Promise.all(document.getAnimations()
+            .filter(a => ['turn','unfold'].includes(a.animationName))
+            .map(a => a.finished))""")
         target.scroll_into_view_if_needed()
         box = target.bounding_box()
         assert min(box["width"], box["height"]) >= 44
@@ -36,6 +46,12 @@ def check(page, width, height):
         page.set_viewport_size(dict(width=width, height=height))
 
     capture("cover")
+    if width <= 412:
+        assert page.evaluate("document.documentElement.scrollHeight <= innerHeight")
+        expect(page.locator(".primary")).to_be_in_viewport(ratio=1)
+    has_audio = any((ROOT / "dist/royal-invitation/audio").glob("*.*"))
+    if not has_audio:
+        expect(page.locator(".sound")).to_have_count(0)
     click(".primary")
     capture("envelope")
     click(".reverse")
@@ -44,17 +60,29 @@ def check(page, width, height):
     expect(page.locator(".reverse")).to_be_visible()
     page.keyboard.press("ArrowRight")
     click(".primary")
-    click(".reverse")
     capture("family")
+    expect(page.locator(".story")).to_contain_text("Thronfolger")
+    click(".back")
+    expect(page.locator(".story")).to_contain_text("See")
     click(".primary")
-    if width == 412:
-        page.wait_for_timeout(2400)
+    expect(page.locator(".counter")).to_have_text("2 / 2")
+    click(".primary")
+    paths = page.locator(".signature path")
+    expect(page.locator(".signature")).to_have_text("Dein Lieblingsfuchs")
+    if reduced:
+        assert paths.first.evaluate("p => !p.getAnimations().length")
+    else:
+        page.wait_for_timeout(1200)
+        assert paths.first.evaluate("p => getComputedStyle(p).strokeDashoffset") == "0px"
+        assert paths.last.evaluate("p => getComputedStyle(p).strokeDashoffset") == "1px"
+        capture("writing")
+        page.evaluate("Promise.all(document.getAnimations().map(a => a.finished))")
     capture("letter")
     click(".primary")
     capture("fold")
     click(".fold")
-    if width == 412:
-        page.wait_for_timeout(2300)
+    if not reduced:
+        page.evaluate("Promise.all(document.getAnimations().map(a => a.finished))")
     capture("map")
     page.get_by_text("Tipp", exact=True).tap()
     expect(page.get_by_role("status")).to_contain_text("See")
@@ -64,9 +92,22 @@ def check(page, width, height):
     resize_and_tap(".swan")
     expect(page.locator(".ticket")).to_have_count(2)
     assert "Hotel" not in page.locator("body").inner_text()
-    if width == 412:
-        page.wait_for_timeout(2050)
+    key = page.locator(".key")
+    box = key.bounding_box()
+    assert min(box["height"], box["width"]) >= 44
+    assert key.evaluate("el => getComputedStyle(el,'::after').opacity") == ("1" if reduced else "0")
     capture("tickets")
+    if not reduced:
+        page.wait_for_function("getComputedStyle(document.querySelector('.key'),'::after').opacity > .85")
+        page.screenshot(path=OUT / f"{tag}-spark.png", full_page=True)
+    page.keyboard.press("Tab")
+    expect(key).to_be_focused()
+    assert key.evaluate("el => getComputedStyle(el).outlineStyle == 'solid'")
+    page.screenshot(path=OUT / f"{tag}-focus.png", full_page=True)
+    page.keyboard.press("Enter")
+    expect(page.locator(".photo")).to_be_visible()
+    click(".back")
+    expect(key).to_be_visible()
     resize_and_tap(".key")
     expect(page.locator(".caption")).to_contain_text("Zahnbürste")
     capture("encore")
@@ -83,7 +124,7 @@ def check(page, width, height):
     expect(page.locator("input")).to_have_value(URL)
     click(".end .link")
     expect(page.locator(".cover")).to_be_visible()
-    print(width, "OK")
+    print(tag, "OK")
 
 
 def variants(page):
@@ -96,6 +137,7 @@ def variants(page):
     photos.append(photos[1])
     scenes[2], scenes[1] = scenes[1], scenes[2]
     scenes[1]["text"] *= 5
+    scenes[1]["signature"] = "Dein kleiner Winterbote"
     del scenes[3]["object"], scenes[4]["object"]
     page.route("**/story.json", lambda route: route.fulfill(json=scenes))
     page.goto(URL)
@@ -106,10 +148,12 @@ def variants(page):
 
     forward()
     expect(page.locator(".letter")).to_be_visible()
+    expect(page.locator(".signature")).to_have_text("Dein kleiner Winterbote")
+    expect(page.locator(".signature svg")).to_have_count(0)
     assert page.evaluate("document.body.scrollHeight > innerHeight * 2")
     forward()
+    forward()
     for i in range(3):
-        forward()
         image = page.locator(".illustration")
         image.evaluate("img => img.decode()")
         assert image.evaluate("img => Math.abs(img.width/img.height - img.naturalWidth/img.naturalHeight) < 0.02")
@@ -126,15 +170,139 @@ def variants(page):
     print("variants OK")
 
 
+def swipe(page, dx, dy=0):
+    # Dispatch browser-level touches so default vertical panning is exercised.
+    client = page.context.new_cdp_session(page)
+    box = page.locator(".memories .illustration").bounding_box()
+    for i in range(9):
+        x = box["x"] + box["width"] / 2 + dx * (i / 8 - 0.5)
+        y = box["y"] + box["height"] / 2 + dy * (i / 8 - 0.5)
+        client.send("Input.dispatchTouchEvent", {
+            "type": "touchMove" if i else "touchStart",
+            "touchPoints": [{"x": x, "y": y}],
+        })
+    client.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    client.detach()
+    # Let Chromium finish its gesture before the next simulated tap.
+    page.wait_for_timeout(400)
+
+
+def memories(page, count):
+    scenes = json.loads((ROOT / "site/story.json").read_text())
+    photos = scenes[1]["photos"]
+    scenes[1]["photos"] = (photos * count)[:count]
+    page.route("**/story.json", lambda route: route.fulfill(json=scenes))
+    page.goto(URL)
+    page.locator(".primary").tap()
+    page.locator(".reverse").tap()
+
+    def opened(number):
+        expect(page.locator(".counter")).to_have_text(f"{number} / {count}")
+        expect(page.locator(".story")).to_be_visible()
+        expect(page.locator(".reverse")).to_have_count(0)
+        page.locator(".illustration").evaluate("img => img.decode()")
+
+    opened(1)
+    swipe(page, 110)
+    opened(1)
+    if count > 1:
+        swipe(page, 4, -120)
+        page.wait_for_function("scrollY > 0")
+        opened(1)
+        page.evaluate("window.scrollTo(0,0)")
+        swipe(page, -110)
+        opened(2)
+        swipe(page, 110)
+        opened(1)
+        for n in range(2, count + 1):
+            page.locator(".primary").tap()
+            opened(n)
+    swipe(page, -110)
+    opened(count)
+    page.locator(".primary").tap()
+    expect(page.locator(".letter")).to_be_visible()
+    for n in range(count, 0, -1):
+        page.go_back()
+        opened(n)
+    print(count, "photos OK")
+
+
+def audio(page):
+    # Use a separate build with silent WAVs. Nothing gets added to site/.
+    with TemporaryDirectory() as folder:
+        project = Path(folder)
+        copy(ROOT / "build.sh", project)
+        copytree(ROOT / "site", project / "site", ignore=lambda path, names: ["audio"])
+        media = project / "site/audio"
+        media.mkdir(exist_ok=True)
+        for cue in ("music", "page", "key", "seal"):
+            with wave.open(str(media / f"{cue}.wav"), "wb") as track:
+                track.setparams((1, 2, 8000, 0, "NONE", "NONE"))
+                track.writeframes(bytes(16000))
+        subprocess.run(["sh", "build.sh"], cwd=project, check=True)
+        build = project / "dist/royal-invitation"
+        page.route("**/audio.js", lambda route: route.fulfill(path=build / "audio.js"))
+        page.route("**/audio/*.wav", lambda route: route.fulfill(path=build / "audio" / route.request.url.split("/")[-1]))
+        page.add_init_script("""window.played = []
+          const play = HTMLMediaElement.prototype.play
+          HTMLMediaElement.prototype.play = function() {
+            this.onplaying = () => window.played.push(this)
+            return play.call(this)
+          }""")
+        files = []
+        page.on("request", lambda r: files.append(r.url) if "/audio/" in r.url else None)
+        page.goto(URL)
+        page.locator(".primary").tap()
+        assert not files
+        toggle = page.locator(".sound")
+        toggle.tap()
+        page.wait_for_function("played.some(a => a.loop)")
+        for selector, cue in [(".reverse", "seal"), (".primary", "page"), (".key", "key")]:
+            if cue == "key":
+                for _ in range(4):
+                    page.keyboard.press("ArrowRight")
+            page.locator(selector).tap()
+            page.wait_for_function("cue => played.some(a => a.src.endsWith(cue + '.wav'))", arg=cue)
+        toggle.tap()
+        assert page.evaluate("played.every(a => a.paused)")
+        page.locator(".primary").tap()
+        expect(page.locator(".end")).to_be_visible()
+        assert page.evaluate("played.every(a => a.paused)")
+        print("audio OK")
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=which("chromium"))
     errors = []
-    for width, height in [(360, 800), (412, 915), (1366, 900)]:
-        page = browser.new_page(has_touch=True, reduced_motion="no-preference" if width == 412 else "reduce")
+
+    def new_page(width, height, reduced=True):
+        page = browser.new_page(viewport=dict(width=width, height=height), is_mobile=width < 525,
+                                has_touch=True, reduced_motion="reduce" if reduced else "no-preference")
+        page.set_default_timeout(6000)
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
-        check(page, width, height)
+        return page
+
+    for width, height in [(360, 700), (412, 820)]:
+        for count in (1, 7):
+            page = new_page(width, height)
+            memories(page, count)
+            page.close()
+        page = new_page(width, height)
+        page.goto(URL)
+        page.wait_for_selector(".cover")
+        page.add_style_tag(content=".cover .caption {font-size: 15.6cqw}")
+        assert page.evaluate("document.documentElement.scrollHeight > innerHeight")
+        page.locator(".primary").tap()
+        expect(page.locator(".reverse")).to_be_visible()
         page.close()
-    variants(browser.new_page(viewport=dict(width=360, height=640), reduced_motion="reduce"))
+
+    variants(new_page(360, 640))
+    audio(new_page(412, 820))
+    for width, height, reduced in [(360, 700, True), (412, 820, True), (1366, 900, True),
+                                    (360, 700, False), (412, 820, False)]:
+        page = new_page(width, height, reduced)
+        check(page, width, height, reduced)
+        page.close()
     assert not errors, errors
     browser.close()

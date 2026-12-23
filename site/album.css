@@ -142,7 +142,8 @@ input:focus-visible {
 button:active {
   scale: 0.97;
 }
-.back {
+.back,
+.sound {
   position: absolute;
   top: 5cqw;
   left: 5cqw;
@@ -155,6 +156,26 @@ button:active {
   font: 40px/30px Book;
   padding: 0 2px 6px 0;
   box-shadow: 0 2px 5px #4e291d52;
+}
+.sound {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: auto;
+  right: 12px;
+  z-index: 4;
+  font-size: 24px;
+  padding: 0;
+}
+.sound[aria-pressed='false']::after {
+  content: '';
+  position: absolute;
+  left: 10%;
+  top: 50%;
+  width: 80%;
+  height: 2px;
+  background: currentColor;
+  box-shadow: 0 1px #ffefd6;
+  transform: rotate(-45deg);
 }
 .primary {
   position: relative;
@@ -297,9 +318,12 @@ input {
   background: url(art/sky.webp) center/cover;
   mask-image: linear-gradient(transparent, black 21%, black 80%, transparent);
 }
+.photo-slot {
+  margin-top: -7cqw;
+}
 .cover .mount {
   max-width: 79%;
-  margin: -7cqw auto 0;
+  margin: 0 auto;
 }
 .cover .illustration {
   max-height: 36svh;
@@ -308,8 +332,41 @@ input {
   margin: 5.5cqw auto;
   font-size: 7.8cqw;
 }
+/* The photograph gets the remaining height. Let the grid grow when text wraps. */
+@media (max-width: 524px) {
+  .cover {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto minmax(46cqw, 1fr) auto auto auto;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .cover h1 {
+    font-size: min(23cqw, 11svh);
+  }
+  .cover .crest {
+    height: min(20cqw, 9.5svh);
+  }
+  .cover .panorama {
+    height: min(34cqw, 15svh);
+  }
+  .cover .photo-slot {
+    container-type: size;
+    display: grid;
+    place-items: center;
+  }
+  .cover .illustration {
+    max-height: calc(100cqh - 4.8cqw);
+  }
+  .cover .primary {
+    justify-self: center;
+  }
+  .cover .progress {
+    margin-top: 4cqw;
+    width: 100%;
+  }
+}
 .cover .caption::after,
-.signature::after {
+.signature:not(:has(svg))::after {
   content: '';
   display: inline-block;
   background: url(art/heart.svg) right/auto 100% no-repeat;
@@ -363,13 +420,36 @@ input {
   margin-top: 1em;
   color: var(--olive);
 }
+.memories .mount {
+  touch-action: pan-y pinch-zoom;
+}
 .memories .illustration {
   animation: develop 0.8s both;
 }
 .signature {
-  animation: write 2s 0.35s ease-in-out both;
   font-size: 8.5cqw;
   margin-bottom: 7cqw;
+}
+.signature span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.signature svg {
+  display: block;
+  width: 95%;
+  margin: auto;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.signature path {
+  stroke-dasharray: 1;
+  animation: write linear both;
 }
 .letter .story {
   line-height: 1.36;
@@ -486,6 +566,7 @@ input {
   transform: rotate(-2deg);
 }
 .ticket:first-child {
+  pointer-events: none;
   z-index: 2;
 }
 .ticket:last-of-type {
@@ -526,9 +607,8 @@ input {
   -webkit-text-stroke: 0.35px;
 }
 .gap {
-  height: 14cqw;
+  height: max(44px, 16cqw);
   position: relative;
-  transform: rotate(-7deg);
   z-index: 1;
 }
 .ticket strong {
@@ -540,22 +620,34 @@ input {
 }
 .key {
   width: 43%;
-  aspect-ratio: 2.1;
+  height: 100%;
+  min-width: 44px;
+}
+.key::before {
+  content: '';
+  position: absolute;
+  inset: -16% 0 16%;
+  transform: rotate(23deg);
   background: url(art/key.svg) center/contain no-repeat;
 }
 .key::after {
   content: '✦';
   position: absolute;
-  top: 21%;
-  right: 2%;
-  font-size: 10cqw;
+  top: 23%;
+  right: 6%;
+  font-size: 8cqw;
   line-height: 1;
   color: #fffde3;
   text-shadow:
     0 0 5px #fff,
     0 0 9px #ff9600,
     0 0 14px #b34500;
-  animation: glitter 2s 1.8s infinite both;
+  animation: glitter 4s 3s infinite both;
+}
+
+.key:focus-visible {
+  border-radius: 12px;
+  outline-offset: -3px;
 }
 .tickets .caption {
   margin-top: 7cqw;
@@ -631,10 +723,10 @@ input {
 }
 @keyframes write {
   from {
-    clip-path: inset(0 100% 0 0);
+    stroke-dashoffset: 1;
   }
   to {
-    clip-path: inset(0);
+    stroke-dashoffset: 0;
   }
 }
 @keyframes unfold {
@@ -652,12 +744,12 @@ input {
 }
 @keyframes glitter {
   0%,
+  30%,
   100% {
     opacity: 0;
     transform: scale(0.3);
   }
-  35%,
-  55% {
+  14% {
     opacity: 1;
     transform: scale(1.2);
   }

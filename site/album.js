@@ -1,3 +1,5 @@
+import { setupAudio, playEffect } from './audio.js'
+import { signature } from './signature.js'
 import { loadStory } from './content.js'
 
 const main = document.querySelector('main')
@@ -13,7 +15,7 @@ function element(tag, classes, text) {
 
 function button(text, classes, action) {
   const node = element('button', classes, text)
-  node.onclick = action
+  node.onclick = () => action()
   return node
 }
 
@@ -34,18 +36,19 @@ function frame(content) {
 }
 
 function hotspot({ icon, label, position }) {
-  const control = button('', 'hotspot ' + icon, advance)
+  const control = button('', 'hotspot ' + icon, () => advance(icon === 'key' ? 'key' : 'page'))
   control.setAttribute('aria-label', label)
   control.style.left = position[0] + '%'
   control.style.top = position[1] + '%'
   return control
 }
 
-function advance() {
-  navigate({ index: (state.index + 1) % scenes.length })
+function advance(cue = 'page') {
+  navigate({ index: (state.index + 1) % scenes.length }, cue)
 }
 
-function navigate(next) {
+function navigate(next, cue = 'page') {
+  playEffect(cue)
   history.pushState(next, '')
   render(next)
 }
@@ -60,16 +63,38 @@ function memories(page, scene) {
   const last = index === scene.photos.length - 1
   const label = element('h2', '', photo.label)
   page.append(label)
-  if (state.revealed) {
+  if (state.revealed || index > 0) {
+    const mount = frame(picture(photo.image))
+    const nextPhoto = () => navigate({ ...state, photo: index + 1 })
+    if (scene.photos.length > 1) {
+      let start
+      mount.onpointerdown = (event) => {
+        if (!event.isPrimary || event.pointerType === 'mouse') return
+        start = event
+        mount.setPointerCapture(event.pointerId)
+      }
+      mount.onpointercancel = () => {
+        start = null
+      }
+      mount.onpointerup = (event) => {
+        if (start?.pointerId !== event.pointerId) return
+        const dx = event.clientX - start.clientX
+        const dy = event.clientY - start.clientY
+        start = null
+        if (Math.abs(dx) < Math.max(40, Math.abs(dy) * 1.5)) return
+        if (dx < 0 && !last) nextPhoto()
+        if (dx > 0 && index > 0) history.back()
+      }
+    }
     page.append(
-      frame(picture(photo.image)),
+      mount,
       element('p', 'story', photo.text),
-      last
-        ? nextButton(scene.next)
-        : nextButton(scene.more, () => navigate({ index: state.index, photo: index + 1 })),
+      last ? nextButton(scene.next) : nextButton(scene.more, nextPhoto),
     )
   } else {
-    const reveal = button(scene.prompt, 'reverse', () => navigate({ ...state, revealed: true }))
+    const reveal = button(scene.prompt, 'reverse', () =>
+      navigate({ ...state, revealed: true }, 'seal'),
+    )
     page.append(frame(reveal))
   }
   page.append(element('small', 'counter', index + 1 + ' / ' + scene.photos.length))
@@ -166,10 +191,12 @@ const layouts = {
   map,
   tickets,
   cover(page, scene) {
+    const photo = element('div', 'photo-slot')
+    photo.append(frame(picture(scene.image)))
     page.append(
       element('h2', '', scene.subtitle),
       element('div', 'panorama'),
-      frame(picture(scene.image)),
+      photo,
       element('p', 'caption', scene.caption),
       nextButton(scene.next),
     )
@@ -177,7 +204,7 @@ const layouts = {
   letter(page, scene) {
     page.append(
       element('p', 'story', scene.text),
-      element('p', 'signature', scene.signature),
+      signature(scene.signature),
       nextButton(scene.next),
     )
   },
@@ -237,7 +264,11 @@ try {
   const start = history.state && scenes[history.state.index] ? history.state : { index: 0 }
   history.replaceState(start, '')
   render(start)
-  window.onpopstate = (event) => render(event.state ?? { index: 0 })
+  setupAudio()
+  window.onpopstate = (event) => {
+    playEffect('page')
+    render(event.state ?? { index: 0 })
+  }
   window.onkeydown = (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input')) return
     if (event.key === 'ArrowLeft') main.querySelector('.back')?.click()
