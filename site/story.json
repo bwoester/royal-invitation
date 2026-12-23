@@ -1,0 +1,112 @@
+[
+  {
+    "id": "widmung",
+    "type": "cover",
+    "title": "Für dich",
+    "subtitle": "Zeit für uns zwei",
+    "image": {
+      "file": "cups.webp",
+      "alt": "Zwei dampfende Tassen mit Herzen am verschneiten Fenster. Draußen leuchtet eine Hütte.",
+      "focus": [50, 62]
+    },
+    "caption": "Für unsere nächste\ngemeinsame Reise",
+    "next": "Umblättern"
+  },
+  {
+    "id": "erinnerungen",
+    "type": "memories",
+    "title": "Weißt du noch?",
+    "prompt": "Siegel öffnen",
+    "photos": [
+      {
+        "label": "Es waren einmal …",
+        "image": {
+          "file": "pair.webp",
+          "alt": "Zwei Füchse blicken eng aneinandergekuschelt über den See in den Sonnenuntergang.",
+          "focus": [45, 55]
+        },
+        "text": "… zwei, die auszogen, die Welt zu sehen. Bis zum See kamen sie. Dort teilten sie sich einen Schal, ein viel zu kleines Stück Kuchen und den festen Vorsatz, morgen früher aufzustehen. Daraus wurde natürlich nichts."
+      },
+      {
+        "label": "Und eines Morgens …",
+        "image": {
+          "file": "family.webp",
+          "alt": "Ein Fuchskind mit goldener Krone reitet auf dem Rücken eines großen Fuchses durch den Schnee.",
+          "focus": [47, 38]
+        },
+        "text": "… erklang bei Hofe ein lautes »Daaa!«. Der kleine Thronfolger war eingezogen. Fortan wurde pünktlich vor Sonnenaufgang gefrühstückt. Die königliche Kutsche hatte vier kleine Räder und die beiden schoben sie abwechselnd durch den Schnee."
+      }
+    ],
+    "more": "Nächstes Foto",
+    "next": "Zum Brief"
+  },
+  {
+    "id": "brief",
+    "type": "letter",
+    "title": "Mein Herz,",
+    "text": "manchmal, wenn wir abends auf Zehenspitzen aus dem Kinderzimmer schleichen, schaust du mich an. Und schon müssen wir beide so lachen, dass wir fast wieder von vorn anfangen dürfen.\n\nIch liebe unser wildes, lautes kleines Königreich. Und manchmal vermisse ich uns zwei auf der Bank am See. Deine kalte Hand in meiner Manteltasche. Dieses Reden, bis es dunkel wird.\n\nZu Weihnachten schenke ich dir genau das. Ein bisschen Zeit, in der wir einfach wir sind. Kommst du mit?",
+    "signature": "Dein Lieblingsfuchs",
+    "next": "Zur Reisekarte"
+  },
+  {
+    "id": "karte",
+    "type": "map",
+    "title": "Wohin geht’s?",
+    "image": {
+      "file": "map.webp",
+      "alt": "Von der Hütte am See führt ein roter Weg hinauf zum Schloss in den Bergen.",
+      "focus": [65, 58]
+    },
+    "fold": "Karte aufklappen",
+    "text": "Mein Kleid ist weiß, mein Hals ein S. Ich gleite übers Wasser. Findest du mich?",
+    "route": "M24 80 Q14 70 30 55 T27 39 Q20 31 44 31 T51 23 Q49 20 80 16",
+    "object": { "icon": "swan", "label": "Schwan", "position": [73, 69] },
+    "hint": "Schau rechts unten auf den See.",
+    "next": "Überspringen"
+  },
+  {
+    "id": "karten",
+    "type": "tickets",
+    "title": "Vorhang auf!",
+    "image": {
+      "file": "castle.webp",
+      "alt": "Ein weißes Märchenschloss thront über dem tiefblauen See.",
+      "focus": [64, 40]
+    },
+    "show": "Der Winterkönig",
+    "genre": "Das Musical",
+    "place": "Seetheater · Flockenfels",
+    "day": "Am ersten Schneesonntag",
+    "text": "Frohe Weihnachten, mein Herz!",
+    "object": { "icon": "key", "label": "Goldener Schlüssel", "position": [74, 48] },
+    "next": "Weiter"
+  },
+  {
+    "id": "zugabe",
+    "type": "photo",
+    "title": "Eine Zugabe!",
+    "image": {
+      "file": "hotel.webp",
+      "alt": "Warm erleuchtete Fenster eines alten Alpenhotels im Schnee.",
+      "focus": [50, 47]
+    },
+    "caption": "Pack die Zahnbürste ein!",
+    "text": "Die Krone darf zu Hause bleiben. Aber ohne Zahnbürste wird der Gutenachtkuss eine Mutprobe.\n\nNach dem letzten Applaus möchte ich mit dir bei Kerzenschein essen, im traditionsreichen Hotel »Zum Silberhirsch« übernachten und morgens so lange frühstücken, bis der Kaffee kalt ist.\n\nUnd dann? Der ganze Vormittag gehört uns. Wir entscheiden einfach beim zweiten Kaffee.",
+    "next": "Unser Reiseplan"
+  },
+  {
+    "id": "ausblick",
+    "type": "end",
+    "title": "Du & ich",
+    "plan": [
+      "Erster Schneesonntag in Flockenfels",
+      "»Der Winterkönig« im Seetheater",
+      "Abendessen im Kerzenschein",
+      "Eine Nacht im Silberhirsch",
+      "Frühstück und danach … mal sehen!"
+    ],
+    "caption": "Platz für unser nächstes Foto",
+    "text": "Und wenn sie nicht gestört werden, dann sitzen sie noch heute auf ihrer Bank.",
+    "next": "Von vorn"
+  }
+]
