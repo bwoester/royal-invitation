@@ -1,6 +1,6 @@
 """Browser checks for the example album served from dist/."""
 import json
-import os
+import sys
 import subprocess
 import wave
 from pathlib import Path
@@ -9,16 +9,34 @@ from tempfile import TemporaryDirectory
 
 from playwright.sync_api import sync_playwright, expect
 
-URL = f"http://127.0.0.1:{os.getenv('PORT', '3000')}/royal-invitation/#beispiel"
-ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "dist" / "screenshots"
-OUT.mkdir(exist_ok=True)
+from fixture import EXAMPLE, Fixture, ROOT
+
+# Avoid printing URLs from Playwright exceptions (including their fragments).
+def report_failure(kind, error, traceback):
+    while traceback:
+        frame = traceback.tb_frame
+        if frame.f_code.co_filename in (__file__, str(ROOT / "tests/fixture.py")):
+            print(frame.f_code.co_name, traceback.tb_lineno, file=sys.stderr)
+        traceback = traceback.tb_next
+    print(kind.__name__, file=sys.stderr)
+
+
+sys.excepthook = report_failure
+
+
+def wait_until(page, expression, arg=None):
+    # Playwright's wait_for_function uses eval, disallowed by the site's CSP.
+    for _ in range(120):
+        if page.evaluate(expression, arg):
+            return
+        page.wait_for_timeout(50)
+    raise TimeoutError()
 
 
 def check(page, width, height, reduced):
     tag = f"{width}x{height}" + ("-still" if reduced else "")
     page.set_viewport_size(dict(width=width, height=height))
-    page.goto(URL)
+    fixture.open(page)
     page.wait_for_selector("h1")
     page.evaluate("document.fonts.ready")
     page.set_default_timeout(5000)
@@ -49,17 +67,21 @@ def check(page, width, height, reduced):
     if width <= 412:
         assert page.evaluate("document.documentElement.scrollHeight <= innerHeight")
         expect(page.locator(".primary")).to_be_in_viewport(ratio=1)
-    has_audio = any((ROOT / "dist/royal-invitation/audio").glob("*.*"))
+    has_audio = any((fixture.public / "audio").glob("*.*"))
     if not has_audio:
         expect(page.locator(".sound")).to_have_count(0)
     click(".primary")
     capture("envelope")
     click(".reverse")
     capture("couple")
+    assert page.locator("img").evaluate("i => i.src.startsWith('data:image/')")
     click(".back")
     expect(page.locator(".reverse")).to_be_visible()
     page.keyboard.press("ArrowRight")
     click(".primary")
+    page.reload()
+    expect(page.locator(".memories")).to_be_visible()
+    assert page.evaluate("location.hash.length === 44")
     capture("family")
     expect(page.locator(".story")).to_contain_text("Thronfolger")
     click(".back")
@@ -98,7 +120,7 @@ def check(page, width, height, reduced):
     assert key.evaluate("el => getComputedStyle(el,'::after').opacity") == ("1" if reduced else "0")
     capture("tickets")
     if not reduced:
-        page.wait_for_function("getComputedStyle(document.querySelector('.key'),'::after').opacity > .85")
+        wait_until(page, "getComputedStyle(document.querySelector('.key'),'::after').opacity > .85")
         page.screenshot(path=OUT / f"{tag}-spark.png", full_page=True)
     page.keyboard.press("Tab")
     expect(key).to_be_focused()
@@ -113,22 +135,25 @@ def check(page, width, height, reduced):
     capture("encore")
     click(".primary")
     capture("end")
+    expect(page.locator(".notice")).to_contain_text("Jeder")
+    assert page.evaluate("!localStorage.length && !sessionStorage.length")
+    assert page.evaluate("Array.from(document.images).every(i => i.src.startsWith('data:image/'))")
     page.evaluate("() => { navigator.share = async ({url}) => window.shared = url }")
     click(".share")
-    assert page.evaluate("window.shared") == URL
+    assert page.evaluate("window.shared === location.href && location.hash.length === 44")
     page.evaluate("() => { navigator.share = undefined; navigator.clipboard.writeText = async url => window.copied = url }")
     click(".share")
-    assert page.evaluate("window.copied") == URL
+    assert page.evaluate("window.copied === location.href && location.hash.length === 44")
     page.evaluate("() => { navigator.clipboard.writeText = async () => { throw Error() } }")
     click(".share")
-    expect(page.locator("input")).to_have_value(URL)
+    assert page.locator("input").evaluate("el => el.value === location.href")
     click(".end .link")
     expect(page.locator(".cover")).to_be_visible()
     print(tag, "OK")
 
 
 def variants(page):
-    scenes = json.loads((ROOT / "site/story.json").read_text())
+    scenes = json.loads((EXAMPLE / "story.json").read_text())
     photos = scenes[1]["photos"]
     photos[0]["image"]["file"] = "map.webp"
     photos[1]["image"]["file"] = "hotel.webp"
@@ -139,8 +164,7 @@ def variants(page):
     scenes[1]["text"] *= 5
     scenes[1]["signature"] = "Dein kleiner Winterbote"
     del scenes[3]["object"], scenes[4]["object"]
-    page.route("**/story.json", lambda route: route.fulfill(json=scenes))
-    page.goto(URL)
+    fixture.open(page, scenes)
     page.wait_for_selector("h1")
 
     def forward():
@@ -181,6 +205,8 @@ def swipe(page, dx, dy=0):
             "type": "touchMove" if i else "touchStart",
             "touchPoints": [{"x": x, "y": y}],
         })
+    # Stop moving before lifting the finger to avoid a momentum fling.
+    page.wait_for_timeout(160)
     client.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
     client.detach()
     # Let Chromium finish its gesture before the next simulated tap.
@@ -188,11 +214,10 @@ def swipe(page, dx, dy=0):
 
 
 def memories(page, count):
-    scenes = json.loads((ROOT / "site/story.json").read_text())
+    scenes = json.loads((EXAMPLE / "story.json").read_text())
     photos = scenes[1]["photos"]
     scenes[1]["photos"] = (photos * count)[:count]
-    page.route("**/story.json", lambda route: route.fulfill(json=scenes))
-    page.goto(URL)
+    fixture.open(page, scenes)
     page.locator(".primary").tap()
     page.locator(".reverse").tap()
 
@@ -207,7 +232,7 @@ def memories(page, count):
     opened(1)
     if count > 1:
         swipe(page, 4, -120)
-        page.wait_for_function("scrollY > 0")
+        wait_until(page, "scrollY > 0")
         opened(1)
         page.evaluate("window.scrollTo(0,0)")
         swipe(page, -110)
@@ -219,6 +244,8 @@ def memories(page, count):
             opened(n)
     swipe(page, -110)
     opened(count)
+    page.locator(".primary").evaluate("el => el.scrollIntoView({block:'center'})")
+    page.wait_for_timeout(350)
     page.locator(".primary").tap()
     expect(page.locator(".letter")).to_be_visible()
     for n in range(count, 0, -1):
@@ -232,7 +259,7 @@ def audio(page):
     with TemporaryDirectory() as folder:
         project = Path(folder)
         copy(ROOT / "build.sh", project)
-        copytree(ROOT / "site", project / "site", ignore=lambda path, names: ["audio"])
+        copytree(fixture.site, project / "site", ignore=lambda path, names: ["audio"])
         media = project / "site/audio"
         media.mkdir(exist_ok=True)
         for cue in ("music", "page", "key", "seal"):
@@ -251,18 +278,19 @@ def audio(page):
           }""")
         files = []
         page.on("request", lambda r: files.append(r.url) if "/audio/" in r.url else None)
-        page.goto(URL)
+        fixture.open(page)
+        page.evaluate("document.fonts.ready")
         page.locator(".primary").tap()
         assert not files
         toggle = page.locator(".sound")
         toggle.tap()
-        page.wait_for_function("played.some(a => a.loop)")
+        wait_until(page, "played.some(a => a.loop)")
         for selector, cue in [(".reverse", "seal"), (".primary", "page"), (".key", "key")]:
             if cue == "key":
                 for _ in range(4):
                     page.keyboard.press("ArrowRight")
             page.locator(selector).tap()
-            page.wait_for_function("cue => played.some(a => a.src.endsWith(cue + '.wav'))", arg=cue)
+            wait_until(page, "cue => played.some(a => a.src.endsWith(cue + '.wav'))", arg=cue)
         toggle.tap()
         assert page.evaluate("played.every(a => a.paused)")
         page.locator(".primary").tap()
@@ -271,38 +299,47 @@ def audio(page):
         print("audio OK")
 
 
-with sync_playwright() as pw:
+with TemporaryDirectory() as folder, sync_playwright() as pw:
+    fixture = Fixture(Path(folder))
+    fixture.prepare()
+    OUT = Path(folder) / "screenshots"
+    OUT.mkdir()
     browser = pw.chromium.launch(executable_path=which("chromium"))
-    errors = []
 
     def new_page(width, height, reduced=True):
         page = browser.new_page(viewport=dict(width=width, height=height), is_mobile=width < 525,
                                 has_touch=True, reduced_motion="reduce" if reduced else "no-preference")
         page.set_default_timeout(6000)
-        page.on("pageerror", lambda error: errors.append(str(error)))
-        page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
+        fixture.watch(page)
         return page
 
+    fixture.locked(new_page)
+    audio(new_page(412, 820))
     for width, height in [(360, 700), (412, 820)]:
         for count in (1, 7):
             page = new_page(width, height)
             memories(page, count)
             page.close()
         page = new_page(width, height)
-        page.goto(URL)
+        fixture.open(page)
+        page.evaluate("document.fonts.ready")
         page.wait_for_selector(".cover")
-        page.add_style_tag(content=".cover .caption {font-size: 15.6cqw}")
+        page.locator(".cover .caption").evaluate("el => el.style.fontSize = '15.6cqw'")
         assert page.evaluate("document.documentElement.scrollHeight > innerHeight")
         page.locator(".primary").tap()
         expect(page.locator(".reverse")).to_be_visible()
         page.close()
 
     variants(new_page(360, 640))
-    audio(new_page(412, 820))
     for width, height, reduced in [(360, 700, True), (412, 820, True), (1366, 900, True),
                                     (360, 700, False), (412, 820, False)]:
         page = new_page(width, height, reduced)
         check(page, width, height, reduced)
         page.close()
-    assert not errors, errors
     browser.close()
+    fixture.server.shutdown()
+    fixture.server.server_close()
+    if fixture.errors:
+        print('Unexpected events:', set(fixture.errors))
+    assert not fixture.errors
+    print("Network and console checks OK")

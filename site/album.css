@@ -765,3 +765,28 @@ input {
     animation: none !important;
   }
 }
+
+.locked {
+  background: url(art/sky.webp) center bottom/100% auto no-repeat;
+  padding-bottom: 36cqw;
+}
+.locked h1 {
+  font-size: 20cqw;
+  margin-top: 7cqw;
+}
+.locked .seal {
+  height: 36cqw;
+  margin: 8cqw auto;
+  background: url(art/seal.webp) center/contain no-repeat;
+  filter: drop-shadow(0 3px 4px #4e291d52);
+}
+.locked p,
+.notice {
+  width: 80%;
+  text-wrap: balance;
+  margin: 5cqw auto;
+}
+.notice {
+  font-size: 18px;
+  color: var(--olive);
+}
