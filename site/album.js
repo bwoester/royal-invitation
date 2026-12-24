@@ -5,6 +5,7 @@ import { loadStory } from './content.js'
 const main = document.querySelector('main')
 let scenes
 let state
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
 function element(tag, classes, text) {
   const node = document.createElement(tag)
@@ -15,7 +16,9 @@ function element(tag, classes, text) {
 
 function button(text, classes, action) {
   const node = element('button', classes, text)
-  node.onclick = () => action()
+  node.onclick = () => {
+    if (node.isConnected && !node.closest('[inert]')) action()
+  }
   return node
 }
 
@@ -49,6 +52,7 @@ function advance(cue = 'page') {
 
 function navigate(next, cue = 'page') {
   playEffect(cue)
+  next.step = (state.step ?? 0) + 1
   history.pushState(next, '')
   render(next)
 }
@@ -92,27 +96,56 @@ function memories(page, scene) {
       last ? nextButton(scene.next) : nextButton(scene.more, nextPhoto),
     )
   } else {
-    const reveal = button(scene.prompt, 'reverse', () =>
-      navigate({ ...state, revealed: true }, 'seal'),
-    )
-    page.append(frame(reveal))
+    const envelope = element('div', 'envelope')
+    const reveal = element('button', 'reverse')
+    reveal.setAttribute('aria-label', scene.prompt)
+    // Mobile browsers can redirect a near miss to the closest button. Test
+    // the original pointer location, before click coordinates are adjusted.
+    let onWax = true
+    reveal.onpointerdown = ({ clientX, clientY }) => {
+      onWax = document.elementFromPoint(clientX, clientY) === reveal
+    }
+    reveal.onclick = (event) => {
+      if (state.revealed || !reveal.isConnected || (event.detail && !onWax)) return
+      navigate({ ...state, revealed: true }, 'seal')
+    }
+    envelope.append(element('div', 'flap'), reveal, element('span', 'prompt', scene.prompt))
+    page.append(frame(envelope))
   }
   page.append(element('small', 'counter', index + 1 + ' / ' + scene.photos.length))
+}
+
+function route(path) {
+  function svg(tag, attributes = {}) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag)
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value)
+    return node
+  }
+
+  // Draw the mask along the exact same curve, leaving the painted dots intact.
+  const drawing = svg('svg', {
+    viewBox: '0 0 100 100',
+    preserveAspectRatio: 'none',
+    'aria-hidden': true,
+  })
+  const id = 'trail-' + state.step
+  const mask = svg('mask', { id, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: 100, height: 100 })
+  mask.append(svg('path', { d: path, pathLength: 1, class: 'pen' }))
+  drawing.append(mask, svg('path', { d: path, mask: 'url(#' + id + ')' }))
+  return drawing
 }
 
 function map(page, scene) {
   page.append(element('p', 'riddle', scene.text))
   const map = element('span', 'landscape')
   map.append(picture(scene.image))
-  if (scene.route) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-    svg.setAttribute('viewBox', '0 0 100 100')
-    svg.setAttribute('preserveAspectRatio', 'none')
-    const line = document.createElementNS(svg.namespaceURI, 'path')
-    line.setAttribute('d', scene.route)
-    svg.append(line)
-    map.append(svg)
+  for (const side of ['left', 'middle', 'right']) {
+    const panel = element('span', 'panel ' + side)
+    panel.setAttribute('aria-hidden', 'true')
+    panel.append(picture(scene.image))
+    map.append(panel)
   }
+  map.append(element('span', 'ribbon'))
   if (!state.open) {
     const fold = button('', 'fold', () => navigate({ ...state, open: true }))
     fold.setAttribute('aria-label', scene.fold)
@@ -121,6 +154,7 @@ function map(page, scene) {
     page.append(fold)
     return
   }
+  if (scene.route) map.append(route(scene.route))
   map.classList.add('open')
   page.append(map)
   if (scene.object) {
@@ -238,7 +272,72 @@ const layouts = {
   },
 }
 
+// Only the new sheet participates in navigation. Old paper is purely visual,
+// and can be discarded immediately on another action or a motion preference change.
+function discardAfter(node, animationName) {
+  node.inert = true
+  const animation = node.getAnimations().find((a) => a.animationName === animationName)
+  if (animation)
+    animation.finished.then(
+      () => node.remove(),
+      () => node.remove(),
+    )
+  else node.remove()
+}
+
+function showPage(page, previous, next) {
+  const sheet = element('div', 'sheet')
+  sheet.append(page)
+  const old = main.firstElementChild
+  const animate = previous && !reduced.matches
+  const turn = animate && previous.index !== next.index
+  const opening = animate && !turn && next.revealed && !previous.revealed
+
+  if (animate) main.querySelector('.previous')?.remove()
+  if (opening) {
+    // Animate the original wax and flap. The photograph is already mounted
+    // underneath, so finishing or interrupting the opening needs no callback.
+    page.classList.add('revealing')
+    main.prepend(sheet)
+    old.className = 'sheet previous unsealing'
+    discardAfter(old, 'release')
+    return
+  }
+
+  if (turn) {
+    const back = (next.step ?? 0) < (previous.step ?? 0)
+    // Keep the outgoing page at its current reading position when returning to the top.
+    const scroll = window.scrollY
+    old.className = 'sheet'
+    // Flush the old animation before a rapid reversal reuses its name.
+    old.getAnimations()
+    old.style.top = -scroll + 'px'
+    main.prepend(sheet)
+    sheet.style.setProperty('--entrance', 'var(--turn-time)')
+    sheet.classList.add(back ? 'returning' : 'underneath')
+    old.classList.add('previous', back ? 'underneath' : 'leaving')
+    discardAfter(old, back ? 'shade' : 'turn')
+  } else {
+    if (animate && next.open && !previous.open) page.classList.add('unfolding')
+    const changingPhoto =
+      animate && next.revealed && previous.revealed && next.photo !== previous.photo
+    const print = changingPhoto && old.querySelector('.mount:not(.departing)')
+    if (print) {
+      // Keep paper under the print throughout the swap, even for unlike aspect ratios.
+      print.style.top = print.offsetTop - window.scrollY + 'px'
+      print.classList.add('departing')
+      page.append(print)
+      page.classList.add(
+        (next.photo ?? 0) > (previous.photo ?? 0) ? 'next-photo' : 'previous-photo',
+      )
+    }
+    main.replaceChildren(sheet)
+    if (print) discardAfter(print, 'slide-away')
+  }
+}
+
 function render(next) {
+  const previous = state
   state = next
   const scene = scenes[state.index]
   const page = element('article', scene.type)
@@ -259,9 +358,12 @@ function render(next) {
   progress.setAttribute('aria-label', 'Seite ' + (state.index + 1) + ' von ' + scenes.length)
   scenes.forEach((s, i) => progress.append(element('i', i === state.index ? 'current' : '')))
   page.append(progress)
-  main.replaceChildren(page)
+  showPage(page, previous, next)
   title.focus({ preventScroll: true })
-  window.scrollTo(0, 0)
+  const openingInPlace =
+    previous?.index === next.index &&
+    ((next.open && !previous.open) || (next.revealed && !previous.revealed))
+  if (!openingInPlace) window.scrollTo(0, 0)
 }
 
 const fragment = location.hash
@@ -283,9 +385,11 @@ async function startAlbum() {
   }
   window.onkeydown = (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input')) return
-    if (event.key === 'ArrowLeft') main.querySelector('.back')?.click()
+    if (event.repeat) return
+    const active = main.firstElementChild
+    if (event.key === 'ArrowLeft') active.querySelector('.back')?.click()
     if (event.key === 'ArrowRight')
-      main.querySelector('.primary:not(.share),.reverse,.fold,.hotspot')?.click()
+      active.querySelector('.primary:not(.share),.reverse,.fold,.hotspot')?.click()
   }
 }
 

@@ -48,6 +48,9 @@ main {
   width: min(100%, 460px);
   margin: auto;
   container-type: inline-size;
+  position: relative;
+  overflow: clip;
+  --turn-time: 920ms;
   background: var(--paper);
   box-shadow: 0 12px 50px #001c1bd9;
 }
@@ -57,8 +60,6 @@ article {
   min-height: 100svh;
   padding: 0 0 18px;
   background: linear-gradient(90deg, #81390019, transparent 4%, transparent 96%, #81390019);
-  animation: turn 0.52s ease-out;
-  transform-origin: left;
 }
 article::before {
   content: '';
@@ -374,8 +375,9 @@ input {
   height: 7cqw;
   margin-left: 1cqw;
 }
-.reverse,
+.envelope,
 .empty {
+  position: relative;
   background: linear-gradient(#ffefd08c, #ffefd08c), url(art/texture.webp);
   outline: 1px dashed #b58145;
   outline-offset: -4cqw;
@@ -386,30 +388,42 @@ input {
   align-content: center;
   justify-items: center;
   padding: 6cqw;
+  color: var(--wine);
 }
-.reverse::before,
 .empty::before {
-  display: block;
   content: '♡';
   font: 12cqw Book;
   margin-bottom: 3cqw;
 }
-.reverse::before {
+.envelope {
+  background: var(--paper);
+  perspective: 850px;
+}
+.flap {
+  position: absolute;
+  inset: 0 0 49%;
+  transform-origin: 50% 0;
+  filter: drop-shadow(0 2px 2px #61341359);
+}
+.flap::before {
   content: '';
-  width: 25cqw;
-  height: 25cqw;
-  background: url(art/seal.webp) center/contain no-repeat;
-  filter: drop-shadow(0 3px 4px #4e291d52);
+  display: block;
+  height: 100%;
+  clip-path: polygon(0 0, 100% 0, 100% 9%, 55% 97%, 50% 100%, 45% 97%, 0 9%);
+  background: linear-gradient(#fff4d577, #fffbf18c), var(--paper);
 }
 .reverse {
-  background:
-    linear-gradient(32deg, transparent 49%, #ac783555 50%, transparent 51%) top left/50% 50%
-      no-repeat,
-    linear-gradient(-32deg, transparent 49%, #ac783555 50%, transparent 51%) top right/50% 50%
-      no-repeat,
-    var(--paper);
+  position: relative;
+  border-radius: 50%;
+  width: max(44px, 23cqw);
+  aspect-ratio: 1;
+  background: url(art/seal.webp) center/108% auto no-repeat;
+  filter: drop-shadow(0 3px 4px #4e291d52);
 }
-.memories:has(.reverse),
+.prompt {
+  margin-top: 4cqw;
+}
+.memories:has(.envelope),
 .letter,
 .end {
   background: url(art/sky.webp) center bottom/100% auto no-repeat;
@@ -423,8 +437,68 @@ input {
 .memories .mount {
   touch-action: pan-y pinch-zoom;
 }
-.memories .illustration {
-  animation: develop 0.8s both;
+/* The actual envelope stays in place over the new photograph. */
+.sheet.unsealing {
+  background: none;
+  z-index: 2;
+  animation: release 1150ms both;
+}
+.unsealing .memories {
+  background: none;
+}
+.unsealing .memories::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 34cqw;
+  background: url(art/sky.webp) center bottom/100% auto no-repeat;
+}
+.unsealing :is(.counter, .progress),
+.unsealing .memories::after {
+  animation: fade 320ms 190ms both;
+}
+.unsealing :is(.back, .crest, h1, h2),
+.unsealing .memories::before {
+  visibility: hidden;
+}
+.unsealing .mount {
+  animation: slip 1150ms both;
+}
+.unsealing .reverse {
+  animation: lift-wax 570ms both;
+}
+.unsealing .flap {
+  animation: lift-flap 640ms 230ms both;
+}
+.unsealing .prompt,
+.unsealing .mount i {
+  animation: fade 240ms 180ms both;
+}
+.revealing .progress {
+  animation: appear 370ms 850ms both;
+}
+.revealing .mount {
+  animation: keepsake 740ms 390ms both;
+}
+.revealing :is(.story, .primary, .counter) {
+  animation: appear 370ms 850ms both;
+}
+.previous-photo {
+  --shift: -1;
+}
+:is(.next-photo, .previous-photo) .mount:not(.departing) {
+  animation: swap 540ms both;
+}
+.departing {
+  position: absolute;
+  inset-inline: 0;
+  margin: 0 auto;
+  z-index: 1;
+  pointer-events: none;
+  animation: slide-away 410ms both;
+}
+.previous .departing {
+  display: none;
 }
 .signature {
   font-size: 8.5cqw;
@@ -463,16 +537,53 @@ input {
   position: relative;
   box-shadow: 2px 5px 12px #4a2d1673;
 }
-.landscape .illustration {
+.landscape > img {
   max-height: 53svh;
+  opacity: 0;
 }
+.panel {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 33.33334%;
+  overflow: hidden;
+  transform-origin: right;
+  box-shadow: 0 4px 8px #55320c40;
+}
+.panel img {
+  width: 300%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+}
+.middle {
+  left: 33.333%;
+}
+.right {
+  left: 66.666%;
+  transform-origin: left;
+}
+.middle img {
+  margin-left: -100%;
+}
+.right img {
+  margin-left: -200%;
+}
+.panel::after,
 .landscape svg,
-.landscape::after {
+.ribbon {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+.panel::after {
+  content: '';
+  background: linear-gradient(90deg, #45230040, transparent 16%, transparent 80%, #fff5ce66);
+}
+.left::after,
+.right::after {
+  transform: scaleX(-1);
 }
 .landscape svg {
   fill: none;
@@ -481,15 +592,10 @@ input {
   stroke-linecap: round;
   stroke-dasharray: 0.8 2.9;
 }
-.landscape::after {
-  content: '';
-  background: repeating-linear-gradient(
-    90deg,
-    #48280438,
-    transparent 6%,
-    transparent 24%,
-    #fff7dd55 33.333%
-  );
+.pen {
+  stroke: white;
+  stroke-width: 4;
+  stroke-dasharray: 1;
 }
 .fold {
   display: block;
@@ -498,33 +604,56 @@ input {
   max-width: 100%;
 }
 .fold .landscape {
+  transform-origin: top;
   transform: rotate(-5deg);
-  margin: 6cqw auto;
+  margin: 4cqw auto;
   max-width: 100%;
+  box-shadow: none;
 }
-.fold img {
-  max-height: 42svh;
+.fold .landscape > img {
+  max-height: 46svh;
 }
-.fold svg {
-  display: none;
+.left {
+  --angle: 61deg;
 }
-.fold .landscape::after {
-  background: repeating-linear-gradient(90deg, #4b260599, transparent 24%, #fff5cd88 33.333%);
+.right {
+  --angle: -61deg;
 }
-.fold .landscape::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 1;
+.fold :is(.left, .right) {
+  transform: perspective(620px) rotateY(var(--angle));
+  filter: brightness(0.76);
+}
+.ribbon {
   background:
-    url(art/seal.webp) center/39% auto no-repeat,
-    linear-gradient(transparent 46%, #95172a 46%, #761121 54%, transparent 54%);
+    url(art/seal.webp) center/35% auto no-repeat,
+    linear-gradient(transparent 46%, #95172a 46%, #761121 54%, transparent 54%) center/69% 100%
+      no-repeat;
+  filter: drop-shadow(0 2px 3px #44200075);
 }
-.open {
-  animation: unfold 0.75s both;
+.open .ribbon {
+  opacity: 0;
 }
-.open svg {
-  animation: route 1.8s 0.4s both;
+.unfolding .link {
+  animation: appear 300ms 650ms both;
+}
+.unfolding .landscape {
+  transform-origin: top;
+  animation: unfold 1360ms both;
+}
+.unfolding .ribbon {
+  animation: unfasten 380ms both;
+}
+.unfolding .left {
+  animation: crease 820ms 250ms both;
+}
+.unfolding .right {
+  animation: crease 800ms 530ms both;
+}
+.unfolding .pen {
+  animation: route 2250ms 1410ms ease-in-out both;
+}
+.unfolding .swan {
+  animation: appear 270ms 1050ms both;
 }
 .hotspot {
   position: absolute;
@@ -709,16 +838,179 @@ input {
 .tickets .progress {
   margin-top: 7cqw;
 }
+/* A second layer of paper stays flat below the turning sheet. */
+.sheet {
+  position: relative;
+  background: var(--paper);
+  transform-origin: left center;
+}
+.previous {
+  top: 0;
+  position: absolute;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.previous:not(.unsealing) * {
+  animation-play-state: paused !important;
+}
+.leaving,
+.returning {
+  z-index: 2;
+  animation: turn var(--turn-time) cubic-bezier(0.35, 0.07, 0.29, 1) both;
+}
+.underneath {
+  animation: shade var(--turn-time) both;
+}
+.leaving::after,
+.returning::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, #7d411b66, transparent 25%, #fff8cc77 65%, #652c0980);
+  background-size: 155% 100%;
+  animation: sheen var(--turn-time) both;
+}
+.returning,
+.returning::after,
+.previous.underneath {
+  animation-direction: reverse;
+}
 @keyframes turn {
-  from {
-    transform: perspective(900px) rotateY(-9deg);
-    opacity: 0.5;
+  0% {
+    transform: perspective(1750px) rotateY(0);
+    box-shadow: 0 0 2px #56330833;
+  }
+  35% {
+    box-shadow: 26px 4px 38px #56330866;
+  }
+  100% {
+    transform: perspective(1750px) rotateY(-90deg);
+    box-shadow: 46px 8px 48px #56330800;
   }
 }
-@keyframes develop {
+@keyframes shade {
+  from {
+    filter: brightness(0.72);
+  }
+  to {
+    filter: brightness(1);
+  }
+}
+@keyframes sheen {
+  0% {
+    opacity: 0;
+    background-position: 100% 0;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.85;
+    background-position: 0 0;
+  }
+}
+@keyframes lift-wax {
+  0% {
+    transform: scale(1);
+  }
+  15% {
+    transform: scale(0.94);
+    filter: drop-shadow(0 1px 1px #46150766);
+  }
+  55% {
+    transform: translate(5%, -17%) rotate(9deg) scale(1.13);
+    filter: drop-shadow(-4px 13px 8px #46150770);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(65%, -35%) rotate(24deg) scale(1.15);
+    opacity: 0;
+  }
+}
+@keyframes lift-flap {
+  0% {
+    transform: rotateX(0);
+  }
+  55% {
+    transform: rotateX(94deg);
+    filter: drop-shadow(0 16px 8px #61341359) brightness(0.84);
+  }
+  100% {
+    transform: rotateX(145deg);
+    filter: drop-shadow(0 5px 5px #61341359);
+  }
+}
+@keyframes release {
+  0%,
+  64% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes slip {
+  0%,
+  38% {
+    transform: rotate(-3.5deg);
+  }
+  60% {
+    transform: translateY(18%) rotate(-1deg);
+  }
+  100% {
+    transform: translateY(75%) rotate(6deg);
+  }
+}
+@keyframes keepsake {
+  0% {
+    transform: translateY(4%) rotate(-5deg) scale(0.76);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  76% {
+    transform: translateY(-2%) rotate(-4deg) scale(1.01);
+  }
+  100% {
+    transform: rotate(-3.5deg);
+  }
+}
+@keyframes appear {
   from {
     opacity: 0;
-    transform: rotateY(60deg);
+    visibility: hidden;
+  }
+  to {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+@keyframes fade {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes swap {
+  from {
+    transform: translateX(calc(6% * var(--shift, 1))) rotate(-1deg) scale(0.96);
+  }
+  to {
+    transform: rotate(-3.5deg);
+  }
+}
+@keyframes slide-away {
+  from {
+    transform: rotate(-3.5deg);
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(calc(-24% * var(--shift, 1))) rotate(calc(-9deg * var(--shift, 1)));
+    opacity: 0;
   }
 }
 @keyframes write {
@@ -730,16 +1022,48 @@ input {
   }
 }
 @keyframes unfold {
+  0%,
+  15% {
+    transform: scale(0.868) rotate(-5deg);
+    box-shadow: none;
+  }
+  72% {
+    transform: scale(1.008) rotate(1deg);
+    box-shadow: none;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes crease {
+  0% {
+    transform: perspective(620px) rotateY(var(--angle));
+    filter: brightness(0.76);
+  }
+  75% {
+    transform: perspective(620px) rotateY(calc(var(--angle) * -0.05));
+    filter: brightness(1.04);
+  }
+  100% {
+    transform: perspective(620px) rotateY(0);
+    filter: brightness(1);
+  }
+}
+@keyframes unfasten {
   from {
-    transform: scaleX(0.34) rotate(-5deg);
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(15%) rotate(5deg);
   }
 }
 @keyframes route {
   from {
-    clip-path: inset(100% 0 0);
+    stroke-dashoffset: 1;
   }
   to {
-    clip-path: inset(0);
+    stroke-dashoffset: 0;
   }
 }
 @keyframes glitter {
@@ -761,6 +1085,7 @@ input {
 }
 @media (prefers-reduced-motion: reduce) {
   *,
+  *::before,
   *::after {
     animation: none !important;
   }
