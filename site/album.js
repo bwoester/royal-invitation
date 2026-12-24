@@ -1,5 +1,5 @@
 import { setupAudio, playEffect } from './audio.js'
-import { signature } from './signature.js'
+import { signature, watchSignature } from './signature.js'
 import { loadStory } from './content.js'
 
 const main = document.querySelector('main')
@@ -312,7 +312,6 @@ function showPage(page, previous, next) {
     old.getAnimations()
     old.style.top = -scroll + 'px'
     main.prepend(sheet)
-    sheet.style.setProperty('--entrance', 'var(--turn-time)')
     sheet.classList.add(back ? 'returning' : 'underneath')
     old.classList.add('previous', back ? 'underneath' : 'leaving')
     discardAfter(old, back ? 'shade' : 'turn')
@@ -358,6 +357,7 @@ function render(next, cue) {
   scenes.forEach((s, i) => progress.append(element('i', i === state.index ? 'current' : '')))
   page.append(progress)
   showPage(page, previous, next)
+  watchSignature(page)
   // History, gestures and keyboard all pass through this transition.
   if (previous) {
     if (previous.index !== next.index) cue ??= 'page'

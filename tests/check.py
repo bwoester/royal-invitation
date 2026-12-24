@@ -119,6 +119,10 @@ def check(page, width, height, reduced):
     else:
         expect(page.locator(".previous")).to_have_count(0)
         assert paths.first.evaluate("p => getComputedStyle(p).strokeDashoffset") == "1px"
+        # A long letter can put the signature below the fold.
+        if paths.first.evaluate("p => p.ownerSVGElement.getBoundingClientRect().bottom > innerHeight"):
+            page.locator(".signature").scroll_into_view_if_needed()
+            page.evaluate("timing.visible = performance.now()")
         page.wait_for_timeout(3000)
         assert paths.first.evaluate("p => getComputedStyle(p).strokeDashoffset") == "1px"
         wait_until(page, "parseFloat(getComputedStyle(document.querySelector('.signature path')).strokeDashoffset) < 0.00001")
@@ -127,9 +131,9 @@ def check(page, width, height, reduced):
         page.evaluate("Promise.all(document.getAnimations().map(a => a.finished))")
     if not reduced:
         wait_until(page, "!!timing.writeStart")
-        delay = page.evaluate("timing.writeStart - timing.shadeEnd")
+        delay = page.evaluate("timing.writeStart - (timing.visible ?? timing.shadeEnd)")
         assert 3500 < delay < 4500
-        print(tag, "signature delay after turn:", round(delay), "ms")
+        print(tag, "signature delay in view:", round(delay), "ms")
     capture("letter")
     click(".primary")
     capture("fold")
@@ -195,6 +199,27 @@ def check(page, width, height, reduced):
     click(".end .link")
     expect(page.locator(".cover")).to_be_visible()
     print(tag, "OK")
+
+
+def long_letter(page):
+    scenes = json.loads((EXAMPLE / "story.json").read_text())
+    scenes[2]["text"] *= 4
+    fixture.open(page, scenes)
+    for _ in range(4):
+        page.keyboard.press("ArrowRight")
+    svg = page.locator(".signature svg")
+    expect(svg).to_have_count(1)
+    expect(page.locator(".previous")).to_have_count(0)
+    assert svg.evaluate("s => s.getBoundingClientRect().top > innerHeight")
+    page.wait_for_timeout(5100)
+    first = page.locator(".signature path").first
+    assert first.evaluate("p => getComputedStyle(p).strokeDashoffset === '1px'")
+    svg.scroll_into_view_if_needed()
+    page.wait_for_timeout(3000)
+    assert first.evaluate("p => getComputedStyle(p).strokeDashoffset === '1px'")
+    wait_until(page, "parseFloat(getComputedStyle(document.querySelector('.signature path')).strokeDashoffset) < 0.00001")
+    page.close()
+    print("long letter visibility OK")
 
 
 def interruptions(page):
@@ -388,6 +413,7 @@ with TemporaryDirectory() as folder, sync_playwright() as pw:
         return page
 
     fixture.locked(new_page)
+    long_letter(new_page(360, 700, False))
     interruptions(new_page(412, 820, False))
     audio(new_page(412, 820))
     for width, height in [(360, 700), (412, 820)]:
