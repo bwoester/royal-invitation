@@ -42,10 +42,11 @@ def check(page, width, height, reduced):
     page.set_default_timeout(5000)
 
     def click(selector):
-        page.locator(selector).tap()
+        page.locator(".sheet:not([inert]) " + selector).tap()
 
     def capture(name):
         page.evaluate("Promise.all(Array.from(document.images, img => img.decode()))")
+        expect(page.locator(".previous")).to_have_count(0)
         page.wait_for_timeout(50 if reduced else 600)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), name
         page.screenshot(path=OUT / f"{tag}-{name}.png", full_page=True)
@@ -72,12 +73,33 @@ def check(page, width, height, reduced):
         expect(page.locator(".sound")).to_have_count(0)
     click(".primary")
     capture("envelope")
-    click(".reverse")
+    seal = page.get_by_role("button", name="Siegel öffnen")
+    box = seal.bounding_box()
+    assert 44 <= box["width"] <= width * 0.25
+    for target in [".prompt", ".tl", ".flap"]:
+        bounds = page.locator(target).bounding_box()
+        page.touchscreen.tap(bounds["x"] + bounds["width"]/2, bounds["y"] + bounds["height"]/2)
+        expect(seal).to_be_visible()
+    # Inside the square bounding box but outside the round wax.
+    page.touchscreen.tap(box["x"] + 3, box["y"] + 3)
+    expect(seal).to_be_visible()
+    page.locator("h1").focus()
+    page.keyboard.press("Tab")
+    expect(seal).to_be_focused()
+    assert seal.evaluate("el => getComputedStyle(el).outlineStyle == 'solid'")
+    for _ in range(2):
+        page.touchscreen.tap(box["x"] + box["width"]/2, box["y"] + box["height"]/2)
+    if not reduced:
+        assert page.evaluate("document.getAnimations().some(a => a.animationName === 'lift-wax')")
+        assert not page.evaluate("document.getAnimations().some(a => a.animationName === 'turn')")
     capture("couple")
+    expect(page.locator(".counter")).to_have_text("1 / 2")
     assert page.locator("img").evaluate("i => i.src.startsWith('data:image/')")
     click(".back")
     expect(page.locator(".reverse")).to_be_visible()
-    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    expect(page.locator(".previous")).to_have_count(0)
     click(".primary")
     page.reload()
     expect(page.locator(".memories")).to_be_visible()
@@ -88,28 +110,58 @@ def check(page, width, height, reduced):
     expect(page.locator(".story")).to_contain_text("See")
     click(".primary")
     expect(page.locator(".counter")).to_have_text("2 / 2")
+    page.evaluate("""() => {
+        window.timing = {}
+        for (const type of ['animationstart', 'animationend']) {
+            document.addEventListener(type, event => {
+                const key = event.animationName + (type === 'animationstart' ? 'Start' : 'End')
+                timing[key] ??= performance.now()
+            })
+        }
+    }""")
     click(".primary")
     paths = page.locator(".signature path")
     expect(page.locator(".signature")).to_have_text("Dein Lieblingsfuchs")
     if reduced:
         assert paths.first.evaluate("p => !p.getAnimations().length")
     else:
-        page.wait_for_timeout(1200)
-        assert paths.first.evaluate("p => getComputedStyle(p).strokeDashoffset") == "0px"
+        expect(page.locator(".previous")).to_have_count(0)
+        assert paths.first.evaluate("p => getComputedStyle(p).strokeDashoffset") == "1px"
+        page.wait_for_timeout(3000)
+        assert paths.first.evaluate("p => getComputedStyle(p).strokeDashoffset") == "1px"
+        wait_until(page, "parseFloat(getComputedStyle(document.querySelector('.signature path')).strokeDashoffset) < 0.00001")
         assert paths.last.evaluate("p => getComputedStyle(p).strokeDashoffset") == "1px"
         capture("writing")
         page.evaluate("Promise.all(document.getAnimations().map(a => a.finished))")
+    if not reduced:
+        wait_until(page, "!!timing.writeStart")
+        delay = page.evaluate("timing.writeStart - timing.shadeEnd")
+        assert 3500 < delay < 4500
+        print(tag, "signature delay after turn:", round(delay), "ms")
     capture("letter")
     click(".primary")
     capture("fold")
     click(".fold")
+    pen = page.locator(".pen")
+    assert pen.get_attribute("d") == page.locator("path[mask]").get_attribute("d")
     if not reduced:
+        assert not page.evaluate("document.getAnimations().some(a => a.animationName === 'turn')")
+        assert page.evaluate("document.getAnimations().filter(a => a.animationName === 'crease').length") == 2
+        assert pen.evaluate("p => getComputedStyle(p).strokeDashoffset") == "1px"
         page.evaluate("Promise.all(document.getAnimations().map(a => a.finished))")
+    assert pen.evaluate("p => getComputedStyle(p).strokeDashoffset") == "0px"
+    if not reduced:
+        wait_until(page, "!!timing.routeEnd")
+        timing = page.evaluate("timing")
+        assert timing["routeStart"] >= timing["unfoldEnd"]
+        print(tag, "unfold and route:", round(timing["unfoldEnd"] - timing["unfoldStart"]),
+              round(timing["routeEnd"] - timing["routeStart"]), "ms")
     capture("map")
     page.get_by_text("Tipp", exact=True).tap()
     expect(page.get_by_role("status")).to_contain_text("See")
     page.get_by_text("Überspringen").tap()
     expect(page.locator(".ticket")).to_have_count(2)
+    expect(page.locator(".previous")).to_have_count(0)
     page.go_back()
     resize_and_tap(".swan")
     expect(page.locator(".ticket")).to_have_count(2)
@@ -130,8 +182,9 @@ def check(page, width, height, reduced):
     expect(page.locator(".photo")).to_be_visible()
     click(".back")
     expect(key).to_be_visible()
+    expect(page.locator(".previous")).to_have_count(0)
     resize_and_tap(".key")
-    expect(page.locator(".caption")).to_contain_text("Zahnbürste")
+    expect(page.locator(".photo .caption")).to_contain_text("Zahnbürste")
     capture("encore")
     click(".primary")
     capture("end")
@@ -152,6 +205,36 @@ def check(page, width, height, reduced):
     print(tag, "OK")
 
 
+def interruptions(page):
+    fixture.open(page)
+    page.evaluate("document.fonts.ready")
+    for _ in range(4):
+        page.keyboard.press("ArrowRight")
+    expect(page.locator(".sheet:not([inert]) .letter")).to_be_visible()
+    # Leave during the reading delay, then reverse while still turning.
+    page.wait_for_timeout(1100)
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".leaving .letter")).to_have_count(1)
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator(".returning .letter")).to_have_count(1)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    expect(page.locator(".previous")).to_have_count(0)
+    assert page.locator(".signature").count() == 1
+    assert page.locator(".signature path").first.evaluate(
+        "p => p.getAnimations().length === 1 && getComputedStyle(p).strokeDashoffset === '1px'")
+    # Cancel an in-flight turn without waiting for animationend.
+    page.keyboard.press("ArrowRight")
+    page.emulate_media(reduced_motion="reduce")
+    expect(page.locator(".previous")).to_have_count(0)
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator(".letter")).to_be_visible()
+    assert page.locator(".signature path").evaluate_all(
+        "paths => paths.every(p => getComputedStyle(p).strokeDashoffset === '0px')")
+    assert not page.evaluate("document.getAnimations().length")
+    page.close()
+    print("rapid turns and motion preference change OK")
+
+
 def variants(page):
     scenes = json.loads((EXAMPLE / "story.json").read_text())
     photos = scenes[1]["photos"]
@@ -163,7 +246,7 @@ def variants(page):
     scenes[2], scenes[1] = scenes[1], scenes[2]
     scenes[1]["text"] *= 5
     scenes[1]["signature"] = "Dein kleiner Winterbote"
-    del scenes[3]["object"], scenes[4]["object"]
+    del scenes[3]["object"], scenes[3]["route"], scenes[4]["object"]
     fixture.open(page, scenes)
     page.wait_for_selector("h1")
 
@@ -187,6 +270,7 @@ def variants(page):
         forward()
     expect(page.locator(".fold")).to_be_visible()
     forward()
+    expect(page.locator(".pen")).to_have_count(0)
     forward()
     expect(page.locator(".tickets .primary")).to_be_visible()
     forward()
@@ -314,6 +398,7 @@ with TemporaryDirectory() as folder, sync_playwright() as pw:
         return page
 
     fixture.locked(new_page)
+    interruptions(new_page(412, 820, False))
     audio(new_page(412, 820))
     for width, height in [(360, 700), (412, 820)]:
         for count in (1, 7):
