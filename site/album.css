@@ -164,19 +164,26 @@ button:active {
   left: auto;
   right: 12px;
   z-index: 4;
-  font-size: 24px;
+  display: grid;
+  place-items: center;
   padding: 0;
+  color: var(--wine);
 }
-.sound[aria-pressed='false']::after {
-  content: '';
-  position: absolute;
-  left: 10%;
-  top: 50%;
-  width: 80%;
-  height: 2px;
-  background: currentColor;
-  box-shadow: 0 1px #ffefd6;
-  transform: rotate(-45deg);
+.sound svg {
+  width: 25px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.sound[aria-pressed='true'] {
+  background: var(--wine);
+  color: #ffefd6;
+}
+.sound[aria-pressed='false'] .waves,
+.sound[aria-pressed='true'] .quiet {
+  display: none;
 }
 .primary {
   position: relative;

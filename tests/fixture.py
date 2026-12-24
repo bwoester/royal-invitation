@@ -160,3 +160,12 @@ class Fixture:
             assert not any(name in page.content() for name in self.private_names)
             page.close()
         print("Missing, malformed and wrong key, modified ciphertext OK")
+
+
+def wait_until(page, expression, arg=None):
+    # Playwright's wait_for_function uses eval, disallowed by the site's CSP.
+    for _ in range(120):
+        if page.evaluate(expression, arg):
+            return
+        page.wait_for_timeout(50)
+    raise TimeoutError()

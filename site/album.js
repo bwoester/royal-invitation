@@ -39,22 +39,21 @@ function frame(content) {
 }
 
 function hotspot({ icon, label, position }) {
-  const control = button('', 'hotspot ' + icon, () => advance(icon === 'key' ? 'key' : 'page'))
+  const control = button('', 'hotspot ' + icon, () => advance(icon === 'key' ? 'key' : undefined))
   control.setAttribute('aria-label', label)
   control.style.left = position[0] + '%'
   control.style.top = position[1] + '%'
   return control
 }
 
-function advance(cue = 'page') {
+function advance(cue) {
   navigate({ index: (state.index + 1) % scenes.length }, cue)
 }
 
-function navigate(next, cue = 'page') {
-  playEffect(cue)
+function navigate(next, cue) {
   next.step = (state.step ?? 0) + 1
   history.pushState(next, '')
-  render(next)
+  render(next, cue)
 }
 
 function nextButton(label, action = advance) {
@@ -107,7 +106,7 @@ function memories(page, scene) {
     }
     reveal.onclick = (event) => {
       if (state.revealed || !reveal.isConnected || (event.detail && !onWax)) return
-      navigate({ ...state, revealed: true }, 'seal')
+      navigate({ ...state, revealed: true })
     }
     envelope.append(element('div', 'flap'), reveal, element('span', 'prompt', scene.prompt))
     page.append(frame(envelope))
@@ -336,7 +335,7 @@ function showPage(page, previous, next) {
   }
 }
 
-function render(next) {
+function render(next, cue) {
   const previous = state
   state = next
   const scene = scenes[state.index]
@@ -359,6 +358,13 @@ function render(next) {
   scenes.forEach((s, i) => progress.append(element('i', i === state.index ? 'current' : '')))
   page.append(progress)
   showPage(page, previous, next)
+  // History, gestures and keyboard all pass through this transition.
+  if (previous) {
+    if (previous.index !== next.index) cue ??= 'page'
+    else if (next.revealed && !previous.revealed) cue = 'seal'
+    else if (next.open && !previous.open) cue = 'fold'
+  }
+  playEffect(cue, scene.type === 'letter')
   title.focus({ preventScroll: true })
   const openingInPlace =
     previous?.index === next.index &&
@@ -380,7 +386,6 @@ async function startAlbum() {
   setupAudio()
   window.onpopstate = (event) => {
     if (location.hash !== fragment) return
-    playEffect('page')
     render(event.state ?? { index: 0 })
   }
   window.onkeydown = (event) => {

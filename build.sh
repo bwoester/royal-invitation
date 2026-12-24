@@ -36,7 +36,7 @@ test "$(head -c 4 site/album.bin)" = RIA1
 test "$(wc -c < site/album.bin)" -gt 32
 publish album.bin
 
-for cue in music seal page key; do
+for cue in music seal page fold key; do
   for format in mp3 ogg wav; do
     file="audio/$cue.$format"
     if [ -s "site/$file" ]; then
