@@ -9,28 +9,20 @@ from tempfile import TemporaryDirectory
 
 from playwright.sync_api import sync_playwright, expect
 
-from fixture import EXAMPLE, Fixture, ROOT
+from fixture import EXAMPLE, Fixture, ROOT, wait_until
+from sound import check_sound
 
 # Avoid printing URLs from Playwright exceptions (including their fragments).
 def report_failure(kind, error, traceback):
     while traceback:
         frame = traceback.tb_frame
-        if frame.f_code.co_filename in (__file__, str(ROOT / "tests/fixture.py")):
+        if frame.f_code.co_filename in (__file__, str(ROOT / "tests/fixture.py"), str(ROOT / "tests/sound.py")):
             print(frame.f_code.co_name, traceback.tb_lineno, file=sys.stderr)
         traceback = traceback.tb_next
     print(kind.__name__, file=sys.stderr)
 
 
 sys.excepthook = report_failure
-
-
-def wait_until(page, expression, arg=None):
-    # Playwright's wait_for_function uses eval, disallowed by the site's CSP.
-    for _ in range(120):
-        if page.evaluate(expression, arg):
-            return
-        page.wait_for_timeout(50)
-    raise TimeoutError()
 
 
 def check(page, width, height, reduced):
@@ -354,12 +346,7 @@ def audio(page):
         build = project / "dist/royal-invitation"
         page.route("**/audio.js", lambda route: route.fulfill(path=build / "audio.js"))
         page.route("**/audio/*.wav", lambda route: route.fulfill(path=build / "audio" / route.request.url.split("/")[-1]))
-        page.add_init_script("""window.played = []
-          const play = HTMLMediaElement.prototype.play
-          HTMLMediaElement.prototype.play = function() {
-            this.onplaying = () => window.played.push(this)
-            return play.call(this)
-          }""")
+        page.add_init_script(path=ROOT / "tests/listen.js")
         files = []
         page.on("request", lambda r: files.append(r.url) if "/audio/" in r.url else None)
         fixture.open(page)
@@ -368,18 +355,21 @@ def audio(page):
         assert not files
         toggle = page.locator(".sound")
         toggle.tap()
-        wait_until(page, "played.some(a => a.loop)")
+        wait_until(page, "decoded.length === 4 && played.some(a => a.loop)")
         for selector, cue in [(".reverse", "seal"), (".primary", "page"), (".key", "key")]:
+            if cue == "page":
+                page.keyboard.press("ArrowRight")  # second photo, no page turn
+                assert page.evaluate("played.length === 2")
             if cue == "key":
-                for _ in range(4):
+                for _ in range(3):
                     page.keyboard.press("ArrowRight")
             page.locator(selector).tap()
-            wait_until(page, "cue => played.some(a => a.src.endsWith(cue + '.wav'))", arg=cue)
+            wait_until(page, "cue => played.some(a => a.buffer.file === cue + '.wav')", arg=cue)
         toggle.tap()
-        assert page.evaluate("played.every(a => a.paused)")
+        wait_until(page, "played[0].context.state === 'suspended' && played.slice(1).every(a => a.stopped)")
         page.locator(".primary").tap()
         expect(page.locator(".end")).to_be_visible()
-        assert page.evaluate("played.every(a => a.paused)")
+        wait_until(page, "played[0].context.state === 'suspended' && played.slice(1).every(a => a.stopped)")
         print("audio OK")
 
 
@@ -421,6 +411,7 @@ with TemporaryDirectory() as folder, sync_playwright() as pw:
         page = new_page(width, height, reduced)
         check(page, width, height, reduced)
         page.close()
+    check_sound(browser)
     browser.close()
     fixture.server.shutdown()
     fixture.server.server_close()

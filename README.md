@@ -63,10 +63,21 @@ Der Klartext ist UTF-8-JSON mit `scenes` (vollständige Szenen samt Metadaten) u
 
 Der Pages-Build kopiert nur die in [build.sh](build.sh) benannten Programmdateien, Schriften samt Lizenzen, neutrale Dekoration, optionale öffentliche Audiodateien und `album.bin`. Er braucht weder Schlüssel, private Eingaben noch Drive-Zugriff. Die Formatprüfung im Build ersetzt keine Authentifizierung. Diese ist nur mit Schlüssel möglich.
 
-- Alle Dateien außerhalb der Verschlüsselung sind öffentlich. Für optionale Musik und Effekte sind nur unpersönliche, lizenzierte Dateien unter `site/audio/` geeignet. Der Build wählt pro Name (`music`, `seal`, `page`, `key`) die erste nicht leere Datei aus MP3, OGG und WAV. Wiedergabe erst nach ausdrücklichem Einschalten. Ohne Dateien fehlt der Schalter.
+- Alle Dateien außerhalb der Verschlüsselung sind öffentlich. Für optionale Musik und Effekte sind nur unpersönliche, lizenzierte Dateien unter `site/audio/` geeignet. Der Build wählt pro Name (`music`, `seal`, `page`, `fold`, `key`) die erste nicht leere Datei aus MP3, OGG und WAV. Wiedergabe erst nach ausdrücklichem Einschalten. Ohne Dateien fehlt der Schalter.
 - Das Fragment wird bei HTTP-Anfragen nicht übertragen. Die App verwendet keine Telemetrie, keine externe Bildquelle und keinen persistenten Klartextspeicher. Die Seite setzt eine Ressourcenrichtlinie und unterdrückt die Dokument-URL als Referrer. Bei Schrift- und Dekorationsabrufen kann der Browser die öffentliche CSS-Datei als Referrer mitsenden. Der Host sieht unter anderem Zugriff, IP-Adresse und Paketgröße.
 - Link, QR-Code, Browserverlauf, Synchronisierung, Zwischenablage, Messenger, Screenshots und entsperrte Geräte können den Zugang offenlegen. Ein manipuliertes Gerät, eine Erweiterung oder geänderter JavaScript-Code des Hosts kann den Schlüssel lesen. Es gibt keine Empfängerprüfung und keinen sicheren Widerruf bereits geteilter Inhalte.
 - Ein Schlüsselwechsel macht gedruckte QR-Codes für **das neue Paket** unbrauchbar. Alte Pakete können im öffentlichen Git-Verlauf, in Caches und in Kopien erhalten bleiben. Wer den alten Link hat, kann das alte Paket weiterhin entschlüsseln. Bei Verlust des Schlüssels ist eine Wiederherstellung aus dem Paket allein nicht vorgesehen.
+
+## Musik und Geräusche
+
+[Hörprobe mit fiktiven Daten](docs/review/albumklang.mp4) · [Klavierstück in voller Länge](site/audio/music.mp3)
+
+Der Lautsprecher oben rechts schaltet den Ton im geöffneten Album ein und aus, auch mit der Leertaste oder Eingabetaste. Erst beim Einschalten lädt der Browser die fünf lokalen MP3-Dateien (zusammen 1,19 MB). Jede neue Sitzung beginnt stumm. Beim Tabwechsel pausiert Web Audio. Die Musik setzt an derselben Stelle wieder ein, abgebrochene Geräusche bleiben stumm. Beim Brief sinkt der Musikpegel um rund 8 dB. Fehlt eine Datei oder ist sie beim Auslösen noch nicht bereit, entfällt der jeweilige Klang.
+
+„Winterlicht“ ist eine eigene instrumentale Komposition für dieses Album. Die 24 Takte im Dreivierteltakt dauern 80 Sekunden. Der Nachhall reicht in den ersten Takt der nächsten Wiederholung. Die dezenten Spieluhrtöne und der Schlüsselklang sind aus einzelnen Teiltönen aufgebaut. Für Papier, Kartenfalten und Siegel wurden gefiltertes Rauschen, kurze Impulse und leise Resonanzen synthetisiert. Die Effekte enthalten ihre zeitlichen Abstände bereits in der Audiodatei. Beim Anpassen der CSS-Animationen deshalb auch die Einsätze prüfen.
+
+**Klavier in Musik und Hörprobe**
+[Salamander Grand Piano V3](https://archive.org/details/SalamanderGrandPianoV3) von Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Verwendet wurden die OGG-Einzeltöne aus [@audio-samples/piano-velocity2](https://www.npmjs.com/package/@audio-samples/piano-velocity2/v/1.0.5), [velocity4](https://www.npmjs.com/package/@audio-samples/piano-velocity4/v/1.0.5) und [velocity6](https://www.npmjs.com/package/@audio-samples/piano-velocity6/v/1.0.5). Sie wurden transponiert, in Dynamik, Ausklang und Stereobreite bearbeitet, gefiltert, mit Hall gemischt und komprimiert. Die Quellenangabe steht auch in den Metadaten von Musik und Video. Es gibt keine Musical-Aufnahmen oder externen Audioabrufe.
 
 ## Automatisierte Abnahme
 
@@ -76,7 +87,7 @@ python -m playwright install chromium
 python tests/check.py
 ```
 
-Die Tests bauen in einem temporären Verzeichnis aus `examples/fiktiv` eigene Pakete und starten einen Loopback-Server unter dem Projektpfad. Sie verwenden ein vorhandenes `chromium` oder die Playwright-Installation. Kein privater Link und kein veröffentlichter Server werden benötigt. QR-Rücklesen, Eingabe- und Build-Prüfungen, Fehlerfälle, Netzwerk, Neuladen, Teilen, reduzierte Bewegung, Touch-Navigation und Desktop werden geprüft. Der Systemdialog wird simuliert. Die Testbilder und Screenshots bleiben temporär.
+Die Tests bauen in einem temporären Verzeichnis aus `examples/fiktiv` eigene Pakete und starten einen Loopback-Server unter dem Projektpfad. Sie verwenden ein vorhandenes `chromium` oder die Playwright-Installation. Kein privater Link und kein veröffentlichter Server werden benötigt. QR-Rücklesen, Eingabe- und Build-Prüfungen, Fehlerfälle, Netzwerk, Neuladen, Teilen, reduzierte Bewegung, Touch-Navigation und Desktop werden geprüft. Die Audiotests decken Builds ohne Audiodateien, mit stillen WAVs und mit den echten MP3s ab. Sie messen das Ausgangssignal im Browser und prüfen unter anderem die Schleifengrenze, schnelle Navigation, verzögerte Antworten und blockierte Wiedergabe. Tab-Sichtbarkeit und Systemdialog werden simuliert. Die Testbilder und Screenshots bleiben temporär.
 
 ## Veröffentlichung
 
