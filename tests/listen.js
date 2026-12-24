@@ -16,6 +16,7 @@ AudioContext.prototype.decodeAudioData = async function (data) {
 }
 const start = AudioBufferSourceNode.prototype.start
 AudioBufferSourceNode.prototype.start = function (...args) {
+  this.initialGain = this.output.gain.value
   start.apply(this, args)
   played.push(this)
 }

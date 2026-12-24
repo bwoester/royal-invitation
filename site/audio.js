@@ -1,9 +1,10 @@
-// The build appends local file entries. Only a deliberate click creates
-// an audio context or requests any of the files.
+// The build appends local file entries. setupAudio runs only after the
+// album has been authenticated and opened.
 const sounds = {}
 const tracks = new Map()
 let context
-let requested = false
+let ready = false
+let pendingEffect
 let musicGain
 let effect
 let enabled = false
@@ -27,7 +28,7 @@ async function load(cue, url) {
 }
 
 function startMusic() {
-  if (!enabled || document.hidden || musicGain || !tracks.has('music')) return
+  if (!ready || musicGain || !tracks.has('music')) return
   // Loop the decoded samples, including the tail mixed into the first bar.
   const { node, gain } = source(tracks.get('music'), 0)
   musicGain = gain.gain
@@ -41,6 +42,7 @@ function mix() {
 }
 
 function stopEffect() {
+  pendingEffect = null
   effect?.stop()
   effect = null
 }
@@ -51,8 +53,17 @@ export function playEffect(cue, letter) {
     reading = letter
     mix()
   }
-  // Never queue a sound for a movement that has already started.
-  if (!enabled || document.hidden || context.state !== 'running' || !tracks.has(cue)) return
+  if (!enabled || document.hidden || !tracks.has(cue)) return
+  // The key or tap that unlocks audio may also turn the first page.
+  // Allow for the asynchronous resume, never for a late download.
+  if (!ready || context.state !== 'running') {
+    pendingEffect = { cue, time: performance.now() }
+    return
+  }
+  play(cue)
+}
+
+function play(cue) {
   effect = source(tracks.get(cue), cue === 'key' ? 0.29 : 0.21).node
   effect.start()
 }
@@ -75,39 +86,70 @@ export function setupAudio() {
     toggle.title = on ? 'Ton ausschalten' : 'Ton einschalten'
   }
 
-  async function sync() {
-    try {
-      if (!enabled || document.hidden) {
-        stopEffect()
-        await context?.suspend()
-        return
-      }
-      context ??= new AudioContext()
-      await context.resume()
-      if (!enabled || document.hidden) return
-      if (requested) {
-        startMusic()
-        return
-      }
-      requested = true
-      // A missing file must not silence the other tracks.
-      await Promise.allSettled(Object.entries(sounds).map(([cue, url]) => load(cue, url)))
-      if (!tracks.size) {
-        indicate(false)
-        toggle.remove()
-        document.removeEventListener('visibilitychange', sync)
-        await context.close()
-      }
-    } catch {
-      indicate(false)
-    }
+  const gestures = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']
+
+  function activate(event) {
+    // Muting must never be treated as permission to start.
+    if (!enabled || !event.isTrusted || toggle.contains(event.target)) return
+    if (!ready || context.state !== 'running') sync()
   }
 
-  indicate(false)
+  async function preload() {
+    // A blocked resume can stay pending indefinitely. Decode independently.
+    await Promise.allSettled(Object.entries(sounds).map(([cue, url]) => load(cue, url)))
+    if (tracks.size) return
+    indicate(false)
+    toggle.remove()
+    document.removeEventListener('visibilitychange', sync)
+    for (const gesture of gestures) document.removeEventListener(gesture, activate, true)
+    await context.close()
+  }
+
+  async function sync() {
+    if (!enabled || document.hidden) {
+      ready = false
+      stopEffect()
+      context?.suspend().catch(() => {})
+      return
+    }
+    try {
+      if (!context) {
+        context = new AudioContext()
+        preload()
+      }
+      await context.resume()
+    } catch {
+      // Keep the user's preference and retry within the next native gesture.
+      return
+    }
+    if (!enabled || document.hidden || context.state !== 'running') return
+    ready = true
+    startMusic()
+    if (pendingEffect && performance.now() - pendingEffect.time < 100) play(pendingEffect.cue)
+    pendingEffect = null
+  }
+
+  // Remember only an explicit mute, scoped to this tab, including reloads.
+  const mutedKey = 'royal-invitation-muted'
+  let muted = false
+  try {
+    muted = sessionStorage.getItem(mutedKey) === '1'
+  } catch {
+    // Storage is optional.
+  }
+  indicate(!muted)
   toggle.onclick = () => {
     indicate(!enabled)
     sync()
+    try {
+      if (enabled) sessionStorage.removeItem(mutedKey)
+      else sessionStorage.setItem(mutedKey, '1')
+    } catch {
+      // In-memory controls still work with storage disabled.
+    }
   }
+  for (const gesture of gestures) document.addEventListener(gesture, activate, true)
   document.addEventListener('visibilitychange', sync)
   document.body.prepend(toggle)
+  sync()
 }

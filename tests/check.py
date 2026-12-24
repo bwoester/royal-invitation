@@ -351,15 +351,14 @@ def audio(page):
         page.on("request", lambda r: files.append(r.url) if "/audio/" in r.url else None)
         fixture.open(page)
         page.evaluate("document.fonts.ready")
-        page.locator(".primary").tap()
-        assert not files
         toggle = page.locator(".sound")
-        toggle.tap()
         wait_until(page, "decoded.length === 4 && played.some(a => a.loop)")
+        assert len(files) == 4
+        page.locator(".primary").tap()
         for selector, cue in [(".reverse", "seal"), (".primary", "page"), (".key", "key")]:
             if cue == "page":
                 page.keyboard.press("ArrowRight")  # second photo, no page turn
-                assert page.evaluate("played.length === 2")
+                assert page.evaluate("played.length === 3")
             if cue == "key":
                 for _ in range(3):
                     page.keyboard.press("ArrowRight")
@@ -378,7 +377,8 @@ with TemporaryDirectory() as folder, sync_playwright() as pw:
     fixture.prepare()
     OUT = Path(folder) / "screenshots"
     OUT.mkdir()
-    browser = pw.chromium.launch(executable_path=which("chromium"))
+    browser = pw.chromium.launch(executable_path=which("chromium"),
+                                 args=["--autoplay-policy=no-user-gesture-required"])
 
     def new_page(width, height, reduced=True):
         page = browser.new_page(viewport=dict(width=width, height=height), is_mobile=width < 525,
